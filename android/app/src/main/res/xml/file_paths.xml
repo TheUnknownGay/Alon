@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path name="private_media_cache" path="media_cache/" />
+    <files-path name="pending_uploads" path="pending_uploads/" />
+    <cache-path name="temp_stories" path="stories_temp/" />
+</paths>

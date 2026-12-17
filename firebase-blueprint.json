@@ -1,0 +1,418 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Public social profile without PII (no email, birth date, or exact home coordinates).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "username": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9_.]+$" },
+        "bio": { "type": "string", "maxLength": 300 },
+        "commune": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "interests": { "type": "array" },
+        "favoriteActivities": { "type": "array" },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "organizedCount": { "type": "integer" },
+        "participationsCount": { "type": "integer" },
+        "averageRating": { "type": "number" },
+        "reviewCount": { "type": "integer" },
+        "profileVisibility": { "type": "string", "enum": ["public", "members_only", "private"] },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended", "deleted"] },
+        "isMinorProtected": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "username", "commune", "joinedAt", "organizedCount", "participationsCount", "averageRating", "reviewCount", "profileVisibility", "accountStatus", "isMinorProtected", "updatedAt"]
+    },
+    "UserPrivateAccount": {
+      "title": "UserPrivateAccount",
+      "description": "Isolated PII and account metadata strictly readable/writable by the account owner.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "emailVerified": { "type": "boolean" },
+        "birthYear": { "type": "integer" },
+        "isMinor": { "type": "boolean" },
+        "agePolicyAcceptedAt": { "type": "string", "format": "date-time" },
+        "fcmToken": { "type": "string", "maxLength": 512 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "emailVerified", "birthYear", "isMinor", "agePolicyAcceptedAt", "updatedAt"]
+    },
+    "UsernameReservation": {
+      "title": "UsernameReservation",
+      "description": "Unique handle reservation mapping normalized username to uid.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9_.]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "createdAt"]
+    },
+    "Activity": {
+      "title": "Activity",
+      "description": "Social outing / activity created by an organizer in La Reunion.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 100 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 2000 },
+        "category": {
+          "type": "string",
+          "enum": ["sport", "randonnee_nature", "plage_detente", "culture_patrimoine", "photographie", "musique", "gastronomie", "jeux_loisirs", "sorties_amis", "decouvertes_touristiques", "evenements", "autres"]
+        },
+        "coverImageUrl": { "type": "string", "maxLength": 500 },
+        "startTime": { "type": "string", "format": "date-time" },
+        "endTime": { "type": "string", "format": "date-time" },
+        "commune": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "meetingPlace": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "maxParticipants": { "type": "integer" },
+        "acceptedCount": { "type": "integer" },
+        "estimatedBudgetEur": { "type": "number" },
+        "additionalInfo": { "type": "string", "maxLength": 1000 },
+        "conditions": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["published", "full", "cancelled", "completed"] },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "organizerId", "title", "description", "category", "startTime", "endTime", "commune", "meetingPlace", "latitude", "longitude", "maxParticipants", "acceptedCount", "estimatedBudgetEur", "status", "conversationId", "createdAt", "updatedAt"]
+    },
+    "ActivityParticipant": {
+      "title": "ActivityParticipant",
+      "description": "Participation request and approval record linking a user to an activity.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "activityId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "cancelled"] },
+        "requestNote": { "type": "string", "maxLength": 300 },
+        "requestedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "activityId", "userId", "organizerId", "status", "requestedAt", "updatedAt"]
+    },
+    "ActivityFavorite": {
+      "title": "ActivityFavorite",
+      "description": "Bookmark linking a user to a saved activity.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "activityId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "activityId", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Private 1-to-1 or activity group chat room metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["private", "activity_group"] },
+        "activityId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberCount": { "type": "integer" },
+        "lastMessagePreview": { "type": "string", "maxLength": 200 },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "title", "createdBy", "memberCount", "createdAt", "updatedAt"]
+    },
+    "ConversationMember": {
+      "title": "ConversationMember",
+      "description": "Subcollection membership record gating access to conversation messages.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["admin", "member"] },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "lastReadAt": { "type": "string", "format": "date-time" },
+        "muted": { "type": "boolean" }
+      },
+      "required": ["userId", "conversationId", "role", "joinedAt", "muted"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Chat message inside a conversation subcollection.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["text", "image", "video", "voice", "system"] },
+        "text": { "type": "string", "maxLength": 2000 },
+        "mediaStoragePath": { "type": "string", "maxLength": 400 },
+        "mediaUrl": { "type": "string", "maxLength": 500 },
+        "mediaDurationSec": { "type": "integer" },
+        "mediaSizeBytes": { "type": "integer" },
+        "replyToMessageId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["sent", "delivered", "read", "deleted"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "conversationId", "senderId", "type", "status", "createdAt", "updatedAt"]
+    },
+    "Story": {
+      "title": "Story",
+      "description": "Temporary 24-hour story with server-enforced expiration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mediaType": { "type": "string", "enum": ["image", "video"] },
+        "mediaUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "storagePath": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "caption": { "type": "string", "maxLength": 300 },
+        "emojis": { "type": "array" },
+        "approximateCommune": { "type": "string", "maxLength": 60 },
+        "activityId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "expired", "deleted"] },
+        "viewsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "authorId", "mediaType", "mediaUrl", "storagePath", "status", "viewsCount", "createdAt", "expiresAt"]
+    },
+    "StoryView": {
+      "title": "StoryView",
+      "description": "Record of a user viewing an active story.",
+      "type": "object",
+      "properties": {
+        "viewerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "viewedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["viewerId", "storyId", "viewedAt"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "Permanent social memory publication.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "description": { "type": "string", "maxLength": 2000 },
+        "mediaUrls": { "type": "array" },
+        "mediaTypes": { "type": "array" },
+        "activityId": { "type": "string", "maxLength": 128 },
+        "commune": { "type": "string", "maxLength": 60 },
+        "likesCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "deleted", "hidden"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "authorId", "mediaUrls", "mediaTypes", "likesCount", "commentsCount", "status", "createdAt", "updatedAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Comment on a permanent post.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "status": { "type": "string", "enum": ["active", "deleted"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "postId", "authorId", "text", "status", "createdAt"]
+    },
+    "Reaction": {
+      "title": "Reaction",
+      "description": "User emoji reaction on a post, story, or message.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "enum": ["post", "story", "message"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "emoji": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "targetType", "targetId", "userId", "emoji", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Verified participant rating of a completed activity and its organizer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "activityId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "overallRating": { "type": "integer" },
+        "comment": { "type": "string", "maxLength": 1000 },
+        "organizationRating": { "type": "integer" },
+        "communicationRating": { "type": "integer" },
+        "punctualityRating": { "type": "integer" },
+        "accuracyRating": { "type": "integer" },
+        "welcomeRating": { "type": "integer" },
+        "status": { "type": "string", "enum": ["published", "flagged", "removed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "activityId", "organizerId", "reviewerId", "overallRating", "organizationRating", "communicationRating", "punctualityRating", "accuracyRating", "welcomeRating", "status", "createdAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "In-app and push notification addressed to a single recipient.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": {
+          "type": "string",
+          "enum": ["private_message", "group_message", "join_request", "request_accepted", "request_rejected", "invitation", "comment", "reaction", "new_story", "activity_reminder", "activity_updated", "activity_cancelled"]
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "targetType": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientId", "actorId", "type", "title", "body", "targetType", "targetId", "isRead", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Abuse or safety report submitted by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "enum": ["user", "activity", "message", "post", "review", "story"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "under_review", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "reporterId", "targetType", "targetId", "reason", "status", "createdAt"]
+    },
+    "BlockedUser": {
+      "title": "BlockedUser",
+      "description": "User blocking directive strictly owned by blockerId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockedId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "blockerId", "blockedId", "createdAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Per-user notification, theme, and offline cache preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "themeMode": { "type": "string", "enum": ["system", "light", "dark"] },
+        "notifyPrivateMessages": { "type": "boolean" },
+        "notifyGroupMessages": { "type": "boolean" },
+        "notifyActivityRequests": { "type": "boolean" },
+        "notifyCommentsReactions": { "type": "boolean" },
+        "notifyStories": { "type": "boolean" },
+        "notifyActivityReminders": { "type": "boolean" },
+        "offlineCacheMaxMb": { "type": "integer" },
+        "autoDownloadOnWifiOnly": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "themeMode", "notifyPrivateMessages", "notifyGroupMessages", "notifyActivityRequests", "notifyCommentsReactions", "notifyStories", "notifyActivityReminders", "offlineCacheMaxMb", "autoDownloadOnWifiOnly", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "Public user profiles (PII isolated in private subcollection)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateAccount" },
+      "description": "Private PII (email, birthYear, minor status, FCM token) owned strictly by userId."
+    },
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameReservation" },
+      "description": "Unique handle reservation registry."
+    },
+    "/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/Activity" },
+      "description": "Social outings and activities across La Reunion."
+    },
+    "/activityParticipants/{participantDocId}": {
+      "schema": { "$ref": "#/entities/ActivityParticipant" },
+      "description": "Participation requests and status for each activity."
+    },
+    "/activityFavorites/{favoriteId}": {
+      "schema": { "$ref": "#/entities/ActivityFavorite" },
+      "description": "User favorite bookmarks for activities."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Private and activity-group conversations."
+    },
+    "/conversations/{conversationId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/ConversationMember" },
+      "description": "Authorized members of each conversation."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Real-time messages scoped inside a conversation."
+    },
+    "/stories/{storyId}": {
+      "schema": { "$ref": "#/entities/Story" },
+      "description": "Temporary 24-hour stories (blocked immediately upon expiration)."
+    },
+    "/stories/{storyId}/views/{viewerId}": {
+      "schema": { "$ref": "#/entities/StoryView" },
+      "description": "Story view receipts."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/Post" },
+      "description": "Permanent feed publications and memories."
+    },
+    "/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Comments attached to permanent posts."
+    },
+    "/reactions/{reactionId}": {
+      "schema": { "$ref": "#/entities/Reaction" },
+      "description": "Reactions on posts, stories, and messages."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Post-activity ratings for outings and organizers."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "User notifications."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Moderation reports."
+    },
+    "/blockedUsers/{blockId}": {
+      "schema": { "$ref": "#/entities/BlockedUser" },
+      "description": "User block lists."
+    },
+    "/userPreferences/{userId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Per-user application, notification, and offline cache preferences."
+    }
+  }
+}

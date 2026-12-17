@@ -1,0 +1,1127 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Primitive Helpers
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && isEmailVerified()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCompositeId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 260 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(username) {
+      return username is string
+        && username.size() >= 3
+        && username.size() <= 30
+        && username.matches('^[a-z0-9_.]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNotSuspended(uid) {
+      return !exists(/databases/$(database)/documents/users/$(uid))
+        || get(/databases/$(database)/documents/users/$(uid)).data.accountStatus == 'active';
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidStringArray(arr, maxItems) {
+      return arr is list
+        && arr.size() <= maxItems
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 80));
+    }
+
+    function isValidUrlArray(arr, maxItems) {
+      return arr is list
+        && arr.size() <= maxItems
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= 500));
+    }
+
+    function isConversationMember(conversationId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/conversations/$(conversationId)/members/$(request.auth.uid));
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Helpers (Anti-Update-Gap)
+    // -------------------------------------------------------------------------
+    function isValidUserPublic(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'username', 'commune', 'joinedAt',
+          'organizedCount', 'participationsCount', 'averageRating',
+          'reviewCount', 'profileVisibility', 'accountStatus',
+          'isMinorProtected', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'username', 'bio', 'commune',
+          'interests', 'favoriteActivities', 'photoUrl', 'joinedAt',
+          'organizedCount', 'participationsCount', 'averageRating',
+          'reviewCount', 'profileVisibility', 'accountStatus',
+          'isMinorProtected', 'updatedAt'
+        ])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isValidString(data.displayName, 2, 60)
+        && isValidUsername(data.username)
+        && isValidOptionalString(data, 'bio', 300)
+        && isValidString(data.commune, 2, 60)
+        && (!('interests' in data) || isValidStringArray(data.interests, 15))
+        && (!('favoriteActivities' in data) || isValidStringArray(data.favoriteActivities, 12))
+        && isValidOptionalString(data, 'photoUrl', 500)
+        && data.joinedAt is timestamp
+        && data.organizedCount is int && data.organizedCount >= 0
+        && data.participationsCount is int && data.participationsCount >= 0
+        && (data.averageRating is int || data.averageRating is float)
+        && data.averageRating >= 0 && data.averageRating <= 5
+        && data.reviewCount is int && data.reviewCount >= 0
+        && data.profileVisibility in ['public', 'members_only', 'private']
+        && data.accountStatus in ['active', 'suspended', 'deleted']
+        && data.isMinorProtected is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'email', 'emailVerified', 'birthYear', 'isMinor',
+          'agePolicyAcceptedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'emailVerified', 'birthYear', 'isMinor',
+          'agePolicyAcceptedAt', 'fcmToken', 'updatedAt'
+        ])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isValidString(data.email, 5, 254)
+        && data.emailVerified is bool
+        && data.birthYear is int && data.birthYear >= 1900 && data.birthYear <= 2025
+        && data.isMinor is bool
+        && data.agePolicyAcceptedAt is timestamp
+        && isValidOptionalString(data, 'fcmToken', 512)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsernameDoc(data, username) {
+      return data.keys().hasAll(['uid', 'username', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'username', 'createdAt'])
+        && data.uid == request.auth.uid
+        && data.username == username
+        && isValidUsername(data.username)
+        && data.createdAt == request.time;
+    }
+
+    function isValidActivity(data, activityId) {
+      return data.keys().hasAll([
+          'id', 'organizerId', 'title', 'description', 'category',
+          'startTime', 'endTime', 'commune', 'meetingPlace',
+          'latitude', 'longitude', 'maxParticipants', 'acceptedCount',
+          'estimatedBudgetEur', 'status', 'conversationId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'organizerId', 'title', 'description', 'category',
+          'coverImageUrl', 'startTime', 'endTime', 'commune', 'meetingPlace',
+          'latitude', 'longitude', 'maxParticipants', 'acceptedCount',
+          'estimatedBudgetEur', 'additionalInfo', 'conditions', 'status',
+          'conversationId', 'createdAt', 'updatedAt'
+        ])
+        && data.id == activityId
+        && isValidId(data.id)
+        && isValidId(data.organizerId)
+        && isValidString(data.title, 3, 100)
+        && isValidString(data.description, 10, 2000)
+        && data.category in [
+          'sport', 'randonnee_nature', 'plage_detente', 'culture_patrimoine',
+          'photographie', 'musique', 'gastronomie', 'jeux_loisirs',
+          'sorties_amis', 'decouvertes_touristiques', 'evenements', 'autres'
+        ]
+        && isValidOptionalString(data, 'coverImageUrl', 500)
+        && data.startTime is timestamp
+        && data.endTime is timestamp
+        && data.endTime > data.startTime
+        && isValidString(data.commune, 2, 60)
+        && isValidString(data.meetingPlace, 2, 160)
+        && (data.latitude is int || data.latitude is float)
+        && data.latitude >= -90 && data.latitude <= 90
+        && (data.longitude is int || data.longitude is float)
+        && data.longitude >= -180 && data.longitude <= 180
+        && data.maxParticipants is int && data.maxParticipants >= 2 && data.maxParticipants <= 500
+        && data.acceptedCount is int && data.acceptedCount >= 1 && data.acceptedCount <= data.maxParticipants
+        && (data.estimatedBudgetEur is int || data.estimatedBudgetEur is float)
+        && data.estimatedBudgetEur >= 0 && data.estimatedBudgetEur <= 10000
+        && isValidOptionalString(data, 'additionalInfo', 1000)
+        && isValidOptionalString(data, 'conditions', 500)
+        && data.status in ['published', 'full', 'cancelled', 'completed']
+        && isValidId(data.conversationId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityParticipant(data, docId) {
+      return data.keys().hasAll([
+          'id', 'activityId', 'userId', 'organizerId', 'status', 'requestedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'activityId', 'userId', 'organizerId', 'status', 'requestNote', 'requestedAt', 'updatedAt'
+        ])
+        && data.id == docId
+        && docId == (data.activityId + '_' + data.userId)
+        && isValidId(data.activityId)
+        && isValidId(data.userId)
+        && isValidId(data.organizerId)
+        && data.status in ['pending', 'accepted', 'rejected', 'cancelled']
+        && isValidOptionalString(data, 'requestNote', 300)
+        && data.requestedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data, docId) {
+      return data.keys().hasAll(['id', 'userId', 'activityId', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'activityId', 'createdAt'])
+        && data.id == docId
+        && docId == (data.userId + '_' + data.activityId)
+        && data.userId == request.auth.uid
+        && isValidId(data.activityId)
+        && data.createdAt == request.time;
+    }
+
+    function isValidConversation(data, conversationId) {
+      return data.keys().hasAll([
+          'id', 'type', 'title', 'createdBy', 'memberCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'type', 'activityId', 'title', 'photoUrl', 'createdBy',
+          'memberCount', 'lastMessagePreview', 'lastMessageAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id == conversationId
+        && isValidId(data.id)
+        && data.type in ['private', 'activity_group']
+        && isValidOptionalString(data, 'activityId', 128)
+        && isValidString(data.title, 1, 100)
+        && isValidOptionalString(data, 'photoUrl', 500)
+        && isValidId(data.createdBy)
+        && data.memberCount is int && data.memberCount >= 1 && data.memberCount <= 500
+        && isValidOptionalString(data, 'lastMessagePreview', 200)
+        && (!('lastMessageAt' in data) || data.lastMessageAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversationMember(data, conversationId, memberId) {
+      return data.keys().hasAll(['userId', 'conversationId', 'role', 'joinedAt', 'muted'])
+        && data.keys().hasOnly(['userId', 'conversationId', 'role', 'joinedAt', 'lastReadAt', 'muted'])
+        && data.userId == memberId
+        && data.conversationId == conversationId
+        && isValidId(data.userId)
+        && data.role in ['admin', 'member']
+        && data.joinedAt is timestamp
+        && (!('lastReadAt' in data) || data.lastReadAt is timestamp)
+        && data.muted is bool;
+    }
+
+    function isValidMessage(data, conversationId, messageId) {
+      return data.keys().hasAll([
+          'id', 'conversationId', 'senderId', 'type', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'conversationId', 'senderId', 'type', 'text',
+          'mediaStoragePath', 'mediaUrl', 'mediaDurationSec', 'mediaSizeBytes',
+          'replyToMessageId', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.id == messageId
+        && data.conversationId == conversationId
+        && isValidId(data.id)
+        && isValidId(data.senderId)
+        && data.type in ['text', 'image', 'video', 'voice', 'system']
+        && isValidOptionalString(data, 'text', 2000)
+        && isValidOptionalString(data, 'mediaStoragePath', 400)
+        && isValidOptionalString(data, 'mediaUrl', 500)
+        && (!('mediaDurationSec' in data) || (data.mediaDurationSec is int && data.mediaDurationSec >= 0 && data.mediaDurationSec <= 300))
+        && (!('mediaSizeBytes' in data) || (data.mediaSizeBytes is int && data.mediaSizeBytes >= 0 && data.mediaSizeBytes <= 26214400))
+        && isValidOptionalString(data, 'replyToMessageId', 128)
+        && data.status in ['sent', 'delivered', 'read', 'deleted']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStory(data, storyId) {
+      return data.keys().hasAll([
+          'id', 'authorId', 'mediaType', 'mediaUrl', 'storagePath',
+          'status', 'viewsCount', 'createdAt', 'expiresAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'authorId', 'mediaType', 'mediaUrl', 'storagePath',
+          'caption', 'emojis', 'approximateCommune', 'activityId',
+          'status', 'viewsCount', 'createdAt', 'expiresAt'
+        ])
+        && data.id == storyId
+        && isValidId(data.id)
+        && isValidId(data.authorId)
+        && data.mediaType in ['image', 'video']
+        && isValidString(data.mediaUrl, 1, 500)
+        && isValidString(data.storagePath, 1, 400)
+        && isValidOptionalString(data, 'caption', 300)
+        && (!('emojis' in data) || isValidStringArray(data.emojis, 10))
+        && isValidOptionalString(data, 'approximateCommune', 60)
+        && isValidOptionalString(data, 'activityId', 128)
+        && data.status in ['active', 'expired', 'deleted']
+        && data.viewsCount is int && data.viewsCount >= 0
+        && data.createdAt is timestamp
+        && data.expiresAt is timestamp;
+    }
+
+    function isValidStoryView(data, storyId, viewerId) {
+      return data.keys().hasAll(['viewerId', 'storyId', 'viewedAt'])
+        && data.keys().hasOnly(['viewerId', 'storyId', 'viewedAt'])
+        && data.viewerId == viewerId
+        && data.viewerId == request.auth.uid
+        && data.storyId == storyId
+        && data.viewedAt == request.time;
+    }
+
+    function isValidPost(data, postId) {
+      return data.keys().hasAll([
+          'id', 'authorId', 'mediaUrls', 'mediaTypes', 'likesCount',
+          'commentsCount', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'authorId', 'description', 'mediaUrls', 'mediaTypes',
+          'activityId', 'commune', 'likesCount', 'commentsCount',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.id == postId
+        && isValidId(data.id)
+        && isValidId(data.authorId)
+        && isValidOptionalString(data, 'description', 2000)
+        && isValidUrlArray(data.mediaUrls, 10)
+        && isValidStringArray(data.mediaTypes, 10)
+        && data.mediaUrls.size() == data.mediaTypes.size()
+        && isValidOptionalString(data, 'activityId', 128)
+        && isValidOptionalString(data, 'commune', 60)
+        && data.likesCount is int && data.likesCount >= 0
+        && data.commentsCount is int && data.commentsCount >= 0
+        && data.status in ['active', 'deleted', 'hidden']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidComment(data, commentId) {
+      return data.keys().hasAll(['id', 'postId', 'authorId', 'text', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'postId', 'authorId', 'text', 'status', 'createdAt'])
+        && data.id == commentId
+        && isValidId(data.id)
+        && isValidId(data.postId)
+        && isValidId(data.authorId)
+        && isValidString(data.text, 1, 800)
+        && data.status in ['active', 'deleted']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReaction(data, reactionId) {
+      return data.keys().hasAll(['id', 'targetType', 'targetId', 'userId', 'emoji', 'createdAt'])
+        && data.keys().hasOnly(['id', 'targetType', 'targetId', 'parentId', 'userId', 'emoji', 'createdAt'])
+        && data.id == reactionId
+        && reactionId == (data.targetType + '_' + data.targetId + '_' + data.userId)
+        && data.targetType in ['post', 'story', 'message']
+        && isValidId(data.targetId)
+        && isValidOptionalString(data, 'parentId', 128)
+        && data.userId == request.auth.uid
+        && isValidString(data.emoji, 1, 16)
+        && data.createdAt == request.time;
+    }
+
+    function isValidReview(data, reviewId) {
+      return data.keys().hasAll([
+          'id', 'activityId', 'organizerId', 'reviewerId', 'overallRating',
+          'organizationRating', 'communicationRating', 'punctualityRating',
+          'accuracyRating', 'welcomeRating', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'activityId', 'organizerId', 'reviewerId', 'overallRating',
+          'comment', 'organizationRating', 'communicationRating',
+          'punctualityRating', 'accuracyRating', 'welcomeRating',
+          'status', 'createdAt'
+        ])
+        && data.id == reviewId
+        && reviewId == (data.activityId + '_' + data.reviewerId)
+        && isValidId(data.activityId)
+        && isValidId(data.organizerId)
+        && isValidId(data.reviewerId)
+        && data.reviewerId != data.organizerId
+        && data.overallRating is int && data.overallRating >= 1 && data.overallRating <= 5
+        && isValidOptionalString(data, 'comment', 1000)
+        && data.organizationRating is int && data.organizationRating >= 1 && data.organizationRating <= 5
+        && data.communicationRating is int && data.communicationRating >= 1 && data.communicationRating <= 5
+        && data.punctualityRating is int && data.punctualityRating >= 1 && data.punctualityRating <= 5
+        && data.accuracyRating is int && data.accuracyRating >= 1 && data.accuracyRating <= 5
+        && data.welcomeRating is int && data.welcomeRating >= 1 && data.welcomeRating <= 5
+        && data.status in ['published', 'flagged', 'removed']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data, notificationId) {
+      return data.keys().hasAll([
+          'id', 'recipientId', 'actorId', 'type', 'title', 'body',
+          'targetType', 'targetId', 'isRead', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'recipientId', 'actorId', 'type', 'title', 'body',
+          'targetType', 'targetId', 'isRead', 'createdAt'
+        ])
+        && data.id == notificationId
+        && isValidId(data.id)
+        && isValidId(data.recipientId)
+        && isValidId(data.actorId)
+        && data.type in [
+          'private_message', 'group_message', 'join_request', 'request_accepted',
+          'request_rejected', 'invitation', 'comment', 'reaction',
+          'new_story', 'activity_reminder', 'activity_updated', 'activity_cancelled'
+        ]
+        && isValidString(data.title, 1, 120)
+        && isValidString(data.body, 1, 300)
+        && isValidString(data.targetType, 1, 40)
+        && isValidId(data.targetId)
+        && data.isRead is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReport(data, reportId) {
+      return data.keys().hasAll([
+          'id', 'reporterId', 'targetType', 'targetId', 'reason', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'reporterId', 'targetType', 'targetId', 'reason', 'details', 'status', 'createdAt'
+        ])
+        && data.id == reportId
+        && isValidId(data.id)
+        && data.reporterId == request.auth.uid
+        && data.targetType in ['user', 'activity', 'message', 'post', 'review', 'story']
+        && isValidId(data.targetId)
+        && isValidString(data.reason, 3, 120)
+        && isValidOptionalString(data, 'details', 1000)
+        && data.status in ['open', 'under_review', 'resolved', 'dismissed']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBlockedUser(data, blockId) {
+      return data.keys().hasAll(['id', 'blockerId', 'blockedId', 'createdAt'])
+        && data.keys().hasOnly(['id', 'blockerId', 'blockedId', 'createdAt'])
+        && data.id == blockId
+        && blockId == (data.blockerId + '_' + data.blockedId)
+        && data.blockerId == request.auth.uid
+        && isValidId(data.blockedId)
+        && data.blockerId != data.blockedId
+        && data.createdAt == request.time;
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'themeMode', 'notifyPrivateMessages', 'notifyGroupMessages',
+          'notifyActivityRequests', 'notifyCommentsReactions', 'notifyStories',
+          'notifyActivityReminders', 'offlineCacheMaxMb', 'autoDownloadOnWifiOnly',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'themeMode', 'notifyPrivateMessages', 'notifyGroupMessages',
+          'notifyActivityRequests', 'notifyCommentsReactions', 'notifyStories',
+          'notifyActivityReminders', 'offlineCacheMaxMb', 'autoDownloadOnWifiOnly',
+          'updatedAt'
+        ])
+        && data.userId == userId
+        && data.themeMode in ['system', 'light', 'dark']
+        && data.notifyPrivateMessages is bool
+        && data.notifyGroupMessages is bool
+        && data.notifyActivityRequests is bool
+        && data.notifyCommentsReactions is bool
+        && data.notifyStories is bool
+        && data.notifyActivityReminders is bool
+        && data.offlineCacheMaxMb is int && data.offlineCacheMaxMb >= 50 && data.offlineCacheMaxMb <= 2048
+        && data.autoDownloadOnWifiOnly is bool
+        && data.updatedAt == request.time;
+    }
+
+    // -------------------------------------------------------------------------
+    // CollectionGroup Query Rule for User Conversation Membership
+    // -------------------------------------------------------------------------
+    match /{path=**}/members/{memberId} {
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // Users (Split Collection for PII Isolation)
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (
+        isOwner(userId)
+        || isAdmin()
+        || (existing().accountStatus == 'active' && existing().profileVisibility != 'private')
+      );
+      allow list: if isSignedIn()
+        && existing().accountStatus == 'active'
+        && existing().profileVisibility == 'public';
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPublic(incoming(), userId)
+        && incoming().joinedAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().organizedCount == 0
+        && incoming().participationsCount == 0
+        && incoming().averageRating == 0
+        && incoming().reviewCount == 0
+        && incoming().accountStatus == 'active';
+
+      allow update: if isValidId(userId)
+        && isSignedIn()
+        && isValidUserPublic(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().joinedAt == existing().joinedAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && existing().accountStatus == 'active'
+            && (!existing().isMinorProtected || incoming().profileVisibility != 'public')
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'username', 'bio', 'commune', 'interests',
+              'favoriteActivities', 'photoUrl', 'profileVisibility', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && docId == 'account' && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && docId == 'account'
+          && isOwner(userId)
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().agePolicyAcceptedAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && docId == 'account'
+          && isValidUserPrivate(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().birthYear == existing().birthYear
+          && incoming().agePolicyAcceptedAt == existing().agePolicyAcceptedAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || (
+              isOwner(userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['emailVerified', 'fcmToken', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(userId) && docId == 'account' && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    match /usernames/{username} {
+      allow get: if isValidUsername(username) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidUsername(username)
+        && isSignedIn()
+        && isValidUsernameDoc(incoming(), username);
+      allow update: if false;
+      allow delete: if isValidUsername(username)
+        && isSignedIn()
+        && (existing().uid == request.auth.uid || isAdmin());
+    }
+
+    // -------------------------------------------------------------------------
+    // Activities & Participation
+    // -------------------------------------------------------------------------
+    match /activities/{activityId} {
+      allow get: if isValidId(activityId) && isSignedIn();
+      allow list: if isSignedIn() && existing().status in ['published', 'full', 'completed', 'cancelled'];
+
+      allow create: if isValidId(activityId)
+        && isEmailVerified()
+        && isNotSuspended(request.auth.uid)
+        && isValidActivity(incoming(), activityId)
+        && incoming().organizerId == request.auth.uid
+        && incoming().acceptedCount == 1
+        && incoming().status == 'published'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/conversations/$(incoming().conversationId));
+
+      allow update: if isValidId(activityId)
+        && isEmailVerified()
+        && isValidActivity(incoming(), activityId)
+        && incoming().id == existing().id
+        && incoming().organizerId == existing().organizerId
+        && incoming().conversationId == existing().conversationId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().status != 'cancelled'
+            && existing().status != 'completed'
+            && existing().organizerId == request.auth.uid
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'description', 'category', 'coverImageUrl',
+                'startTime', 'endTime', 'commune', 'meetingPlace',
+                'latitude', 'longitude', 'maxParticipants', 'estimatedBudgetEur',
+                'additionalInfo', 'conditions', 'updatedAt'
+              ])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['acceptedCount', 'status', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          )
+          || (
+            existing().status in ['published', 'full']
+            && get(/databases/$(database)/documents/activityParticipants/$(activityId + '_' + request.auth.uid)).data.status == 'accepted'
+            && getAfter(/databases/$(database)/documents/activityParticipants/$(activityId + '_' + request.auth.uid)).data.status == 'cancelled'
+            && incoming().acceptedCount == existing().acceptedCount - 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['acceptedCount', 'status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(activityId) && isAdmin();
+    }
+
+    match /activityParticipants/{participantDocId} {
+      allow get: if isValidCompositeId(participantDocId) && isSignedIn() && (
+        existing().userId == request.auth.uid
+        || existing().organizerId == request.auth.uid
+        || existing().status == 'accepted'
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid
+        || existing().organizerId == request.auth.uid
+        || existing().status == 'accepted'
+      );
+
+      allow create: if isValidCompositeId(participantDocId)
+        && isEmailVerified()
+        && isNotSuspended(request.auth.uid)
+        && isValidActivityParticipant(incoming(), participantDocId)
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().requestedAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/activities/$(incoming().activityId))
+        && get(/databases/$(database)/documents/activities/$(incoming().activityId)).data.organizerId == incoming().organizerId
+        && get(/databases/$(database)/documents/activities/$(incoming().activityId)).data.status == 'published'
+        && incoming().userId != incoming().organizerId;
+
+      allow update: if isValidCompositeId(participantDocId)
+        && isEmailVerified()
+        && isValidActivityParticipant(incoming(), participantDocId)
+        && incoming().id == existing().id
+        && incoming().activityId == existing().activityId
+        && incoming().userId == existing().userId
+        && incoming().organizerId == existing().organizerId
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            incoming().requestedAt == existing().requestedAt
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && (
+              (
+                existing().organizerId == request.auth.uid
+                && existing().status == 'pending'
+                && incoming().status in ['accepted', 'rejected']
+              )
+              || (
+                existing().userId == request.auth.uid
+                && existing().status in ['pending', 'accepted']
+                && incoming().status == 'cancelled'
+              )
+            )
+          )
+          || (
+            existing().userId == request.auth.uid
+            && existing().status == 'cancelled'
+            && incoming().status == 'pending'
+            && incoming().requestedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'requestNote', 'requestedAt', 'updatedAt'])
+            && exists(/databases/$(database)/documents/activities/$(incoming().activityId))
+            && get(/databases/$(database)/documents/activities/$(incoming().activityId)).data.status == 'published'
+          )
+        );
+
+      allow delete: if isValidCompositeId(participantDocId) && isAdmin();
+    }
+
+    match /activityFavorites/{favoriteId} {
+      allow get: if isValidCompositeId(favoriteId) && isSignedIn() && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isValidCompositeId(favoriteId)
+        && isSignedIn()
+        && isValidFavorite(incoming(), favoriteId)
+        && exists(/databases/$(database)/documents/activities/$(incoming().activityId));
+      allow update: if false;
+      allow delete: if isValidCompositeId(favoriteId) && isSignedIn() && existing().userId == request.auth.uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // Conversations & Real-time Messaging (Master Gate via members subcollection)
+    // -------------------------------------------------------------------------
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && (isConversationMember(conversationId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(conversationId)
+        && isEmailVerified()
+        && isNotSuspended(request.auth.uid)
+        && isValidConversation(incoming(), conversationId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/conversations/$(conversationId)/members/$(request.auth.uid));
+
+      allow update: if isValidId(conversationId)
+        && isEmailVerified()
+        && isValidConversation(incoming(), conversationId)
+        && incoming().id == existing().id
+        && incoming().type == existing().type
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isConversationMember(conversationId)
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['lastMessagePreview', 'lastMessageAt', 'updatedAt'])
+              || (
+                get(/databases/$(database)/documents/conversations/$(conversationId)/members/$(request.auth.uid)).data.role == 'admin'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'photoUrl', 'memberCount', 'updatedAt'])
+              )
+              || (
+                !existsAfter(/databases/$(database)/documents/conversations/$(conversationId)/members/$(request.auth.uid))
+                && incoming().memberCount == existing().memberCount - 1
+                && incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(conversationId) && isAdmin();
+
+      match /members/{memberId} {
+        allow get: if isValidId(conversationId) && isValidId(memberId) && (isConversationMember(conversationId) || isAdmin());
+        allow list: if isValidId(conversationId) && (
+          existing().userId == request.auth.uid
+          || isConversationMember(conversationId)
+          || isAdmin()
+        );
+
+        allow create: if isValidId(conversationId)
+          && isValidId(memberId)
+          && isEmailVerified()
+          && isValidConversationMember(incoming(), conversationId, memberId)
+          && incoming().joinedAt == request.time
+          && (
+            isAdmin()
+            || (memberId == request.auth.uid && incoming().role == 'admin'
+                && getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.createdBy == request.auth.uid)
+            || (getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.type == 'private'
+                && getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.createdBy == request.auth.uid
+                && incoming().role == 'member'
+                && exists(/databases/$(database)/documents/users/$(memberId)))
+            || (isConversationMember(conversationId)
+                && get(/databases/$(database)/documents/conversations/$(conversationId)/members/$(request.auth.uid)).data.role == 'admin')
+          );
+
+        allow update: if isValidId(conversationId)
+          && isValidId(memberId)
+          && isSignedIn()
+          && isValidConversationMember(incoming(), conversationId, memberId)
+          && incoming().userId == existing().userId
+          && incoming().conversationId == existing().conversationId
+          && incoming().joinedAt == existing().joinedAt
+          && (
+            isAdmin()
+            || (
+              memberId == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['lastReadAt', 'muted'])
+            )
+          );
+
+        allow delete: if isValidId(conversationId)
+          && isValidId(memberId)
+          && isSignedIn()
+          && (
+            isAdmin()
+            || memberId == request.auth.uid
+            || (isConversationMember(conversationId)
+                && get(/databases/$(database)/documents/conversations/$(conversationId)/members/$(request.auth.uid)).data.role == 'admin')
+          );
+      }
+
+      match /messages/{messageId} {
+        allow get: if isValidId(conversationId) && isValidId(messageId) && (isConversationMember(conversationId) || isAdmin());
+        allow list: if isValidId(conversationId) && (isConversationMember(conversationId) || isAdmin());
+
+        allow create: if isValidId(conversationId)
+          && isValidId(messageId)
+          && isEmailVerified()
+          && isNotSuspended(request.auth.uid)
+          && isValidMessage(incoming(), conversationId, messageId)
+          && incoming().senderId == request.auth.uid
+          && incoming().status == 'sent'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isConversationMember(conversationId);
+
+        allow update: if isValidId(conversationId)
+          && isValidId(messageId)
+          && isEmailVerified()
+          && isValidMessage(incoming(), conversationId, messageId)
+          && incoming().id == existing().id
+          && incoming().conversationId == existing().conversationId
+          && incoming().senderId == existing().senderId
+          && incoming().type == existing().type
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isConversationMember(conversationId)
+          && (
+            isAdmin()
+            || (
+              existing().senderId == request.auth.uid
+              && existing().status != 'deleted'
+              && incoming().status == 'deleted'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'text', 'mediaUrl', 'updatedAt'])
+            )
+            || (
+              existing().senderId != request.auth.uid
+              && existing().status != 'deleted'
+              && incoming().status in ['delivered', 'read']
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isValidId(conversationId) && isValidId(messageId) && isAdmin();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Stories (Strict 24h Expiration Gate)
+    // -------------------------------------------------------------------------
+    match /stories/{storyId} {
+      allow get: if isValidId(storyId) && isSignedIn() && (
+        isAdmin()
+        || (existing().status == 'active' && existing().expiresAt > request.time)
+      );
+      allow list: if isSignedIn()
+        && existing().status == 'active'
+        && existing().expiresAt > request.time;
+
+      allow create: if isValidId(storyId)
+        && isEmailVerified()
+        && isNotSuspended(request.auth.uid)
+        && isValidStory(incoming(), storyId)
+        && incoming().authorId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().viewsCount == 0
+        && incoming().createdAt == request.time
+        && incoming().expiresAt >= request.time + duration.value(23, 'h')
+        && incoming().expiresAt <= request.time + duration.value(24, 'h') + duration.value(5, 'm');
+
+      allow update: if isValidId(storyId)
+        && isEmailVerified()
+        && isValidStory(incoming(), storyId)
+        && incoming().id == existing().id
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().expiresAt == existing().expiresAt
+        && (
+          isAdmin()
+          || (
+            existing().authorId == request.auth.uid
+            && incoming().status == 'deleted'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+          )
+          || (
+            existing().status == 'active'
+            && existing().expiresAt > request.time
+            && incoming().viewsCount == existing().viewsCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount'])
+            && existsAfter(/databases/$(database)/documents/stories/$(storyId)/views/$(request.auth.uid))
+          )
+        );
+
+      allow delete: if isValidId(storyId) && (
+        isAdmin()
+        || (isSignedIn() && existing().authorId == request.auth.uid)
+      );
+
+      match /views/{viewerId} {
+        allow get: if isValidId(storyId) && isValidId(viewerId) && isSignedIn() && (
+          viewerId == request.auth.uid
+          || get(/databases/$(database)/documents/stories/$(storyId)).data.authorId == request.auth.uid
+          || isAdmin()
+        );
+        allow list: if isValidId(storyId) && isSignedIn()
+          && get(/databases/$(database)/documents/stories/$(storyId)).data.authorId == request.auth.uid;
+        allow create: if isValidId(storyId)
+          && isValidId(viewerId)
+          && isSignedIn()
+          && isValidStoryView(incoming(), storyId, viewerId)
+          && exists(/databases/$(database)/documents/stories/$(storyId))
+          && get(/databases/$(database)/documents/stories/$(storyId)).data.status == 'active'
+          && get(/databases/$(database)/documents/stories/$(storyId)).data.expiresAt > request.time;
+        allow update: if false;
+        allow delete: if isValidId(storyId) && isValidId(viewerId) && isAdmin();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Posts, Comments & Reactions
+    // -------------------------------------------------------------------------
+    match /posts/{postId} {
+      allow get: if isValidId(postId) && isSignedIn() && (
+        isAdmin()
+        || existing().status == 'active'
+        || existing().authorId == request.auth.uid
+      );
+      allow list: if isSignedIn() && existing().status == 'active';
+
+      allow create: if isValidId(postId)
+        && isEmailVerified()
+        && isNotSuspended(request.auth.uid)
+        && isValidPost(incoming(), postId)
+        && incoming().authorId == request.auth.uid
+        && incoming().likesCount == 0
+        && incoming().commentsCount == 0
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(postId)
+        && isEmailVerified()
+        && isValidPost(incoming(), postId)
+        && incoming().id == existing().id
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().authorId == request.auth.uid
+            && existing().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['description', 'status', 'updatedAt'])
+          )
+          || (
+            existing().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+            && (
+              (incoming().likesCount == existing().likesCount + 1
+                && existsAfter(/databases/$(database)/documents/reactions/$('post_' + postId + '_' + request.auth.uid)))
+              || (incoming().likesCount == existing().likesCount - 1
+                && !existsAfter(/databases/$(database)/documents/reactions/$('post_' + postId + '_' + request.auth.uid)))
+            )
+          )
+          || (
+            existing().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt'])
+            && (incoming().commentsCount == existing().commentsCount + 1 || incoming().commentsCount == existing().commentsCount - 1)
+          )
+        );
+
+      allow delete: if isValidId(postId) && isAdmin();
+    }
+
+    match /comments/{commentId} {
+      allow get: if isValidId(commentId) && isSignedIn() && existing().status == 'active';
+      allow list: if isSignedIn() && existing().status == 'active';
+
+      allow create: if isValidId(commentId)
+        && isEmailVerified()
+        && isNotSuspended(request.auth.uid)
+        && isValidComment(incoming(), commentId)
+        && incoming().authorId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/posts/$(incoming().postId))
+        && get(/databases/$(database)/documents/posts/$(incoming().postId)).data.status == 'active';
+
+      allow update: if isValidId(commentId)
+        && isEmailVerified()
+        && isValidComment(incoming(), commentId)
+        && incoming().id == existing().id
+        && incoming().postId == existing().postId
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin()
+          || (
+            existing().authorId == request.auth.uid
+            && incoming().status == 'deleted'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+          )
+        );
+
+      allow delete: if isValidId(commentId) && isAdmin();
+    }
+
+    match /reactions/{reactionId} {
+      allow get: if isValidCompositeId(reactionId) && isSignedIn();
+      allow list: if isSignedIn() && existing().targetType in ['post', 'story', 'message'];
+      allow create: if isValidCompositeId(reactionId)
+        && isEmailVerified()
+        && isValidReaction(incoming(), reactionId);
+      allow update: if false;
+      allow delete: if isValidCompositeId(reactionId)
+        && isSignedIn()
+        && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // -------------------------------------------------------------------------
+    // Reviews (Verified Participants Only, After Activity Completion)
+    // -------------------------------------------------------------------------
+    match /reviews/{reviewId} {
+      allow get: if isValidCompositeId(reviewId) && isSignedIn() && (existing().status == 'published' || isAdmin());
+      allow list: if isSignedIn() && existing().status == 'published';
+
+      allow create: if isValidCompositeId(reviewId)
+        && isEmailVerified()
+        && isNotSuspended(request.auth.uid)
+        && isValidReview(incoming(), reviewId)
+        && incoming().reviewerId == request.auth.uid
+        && incoming().status == 'published'
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/activities/$(incoming().activityId))
+        && get(/databases/$(database)/documents/activities/$(incoming().activityId)).data.status == 'completed'
+        && get(/databases/$(database)/documents/activities/$(incoming().activityId)).data.organizerId == incoming().organizerId
+        && exists(/databases/$(database)/documents/activityParticipants/$(incoming().activityId + '_' + request.auth.uid))
+        && get(/databases/$(database)/documents/activityParticipants/$(incoming().activityId + '_' + request.auth.uid)).data.status == 'accepted';
+
+      allow update: if isValidCompositeId(reviewId)
+        && isAdmin()
+        && isValidReview(incoming(), reviewId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
+      allow delete: if isValidCompositeId(reviewId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Notifications, Reports, Blocked Users, Preferences & Admins
+    // -------------------------------------------------------------------------
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (existing().recipientId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && existing().recipientId == request.auth.uid;
+
+      allow create: if isValidId(notificationId)
+        && isEmailVerified()
+        && isValidNotification(incoming(), notificationId)
+        && incoming().actorId == request.auth.uid
+        && incoming().isRead == false
+        && incoming().createdAt == request.time;
+
+      allow update: if isValidId(notificationId)
+        && isSignedIn()
+        && isValidNotification(incoming(), notificationId)
+        && existing().recipientId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().recipientId == existing().recipientId
+        && incoming().actorId == existing().actorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+
+      allow delete: if isValidId(notificationId)
+        && isSignedIn()
+        && (existing().recipientId == request.auth.uid || isAdmin());
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (existing().reporterId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().reporterId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(reportId)
+        && isEmailVerified()
+        && isValidReport(incoming(), reportId)
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time;
+
+      allow update: if isValidId(reportId)
+        && isAdmin()
+        && isValidReport(incoming(), reportId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
+      allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    match /blockedUsers/{blockId} {
+      allow get: if isValidCompositeId(blockId) && isSignedIn() && existing().blockerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().blockerId == request.auth.uid;
+
+      allow create: if isValidCompositeId(blockId)
+        && isSignedIn()
+        && isValidBlockedUser(incoming(), blockId);
+
+      allow update: if false;
+
+      allow delete: if isValidCompositeId(blockId)
+        && isSignedIn()
+        && existing().blockerId == request.auth.uid;
+    }
+
+    match /userPreferences/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPreferences(incoming(), userId);
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserPreferences(incoming(), userId)
+        && incoming().userId == existing().userId;
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isOwner(adminUid);
+      allow list: if false;
+      allow write: if false;
+    }
+  }
+}
