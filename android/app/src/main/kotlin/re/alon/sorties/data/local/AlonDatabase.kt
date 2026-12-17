@@ -33,7 +33,7 @@ abstract class AlonDatabase : RoomDatabase() {
                     AlonDatabase::class.java,
                     "alon_local_cache.db"
                 )
-                    .fallbackToDestructiveMigration()
+                    .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }
             }

@@ -145,7 +145,7 @@ class AlonMessagingService : FirebaseMessagingService() {
             )
 
             val notification = NotificationCompat.Builder(applicationContext, channelId)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_alon)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setAutoCancel(true)

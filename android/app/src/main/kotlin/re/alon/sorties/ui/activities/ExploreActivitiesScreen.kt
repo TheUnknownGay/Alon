@@ -19,9 +19,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Search
@@ -124,7 +124,7 @@ fun ExploreActivitiesScreen(
                     selected = viewMode == ExploreViewMode.LIST,
                     onClick = { viewMode = ExploreViewMode.LIST },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                    icon = { Icon(Icons.Rounded.List, contentDescription = null) }
+                    icon = { Icon(Icons.AutoMirrored.Rounded.List, contentDescription = null) }
                 ) {
                     Text("Liste (${activities.size})")
                 }

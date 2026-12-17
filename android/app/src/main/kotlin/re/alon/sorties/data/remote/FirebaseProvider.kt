@@ -3,8 +3,8 @@ package re.alon.sorties.data.remote
 import android.content.Context
 import android.util.Log
 import com.google.firebase.FirebaseApp
+import com.google.firebase.appcheck.AppCheckProviderFactory
 import com.google.firebase.appcheck.FirebaseAppCheck
-import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -43,8 +43,9 @@ object FirebaseProvider {
 
             runCatching {
                 val appCheck = FirebaseAppCheck.getInstance()
-                val factory = if (BuildConfig.DEBUG) {
-                    DebugAppCheckProviderFactory.getInstance()
+                val factory: AppCheckProviderFactory = if (BuildConfig.DEBUG) {
+                    val clazz = Class.forName("com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory")
+                    clazz.getMethod("getInstance").invoke(null) as AppCheckProviderFactory
                 } else {
                     PlayIntegrityAppCheckProviderFactory.getInstance()
                 }
