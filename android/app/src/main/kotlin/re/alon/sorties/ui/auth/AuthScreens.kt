@@ -54,6 +54,7 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.launch
 import re.alon.sorties.BuildConfig
+import re.alon.sorties.data.remote.FirebaseProvider
 import re.alon.sorties.domain.model.ActivityCategory
 import re.alon.sorties.domain.model.ReunionCommune
 
@@ -248,9 +249,13 @@ fun AuthGatewayScreen(
 
             OutlinedButton(
                 onClick = {
+                    if (!FirebaseProvider.hasNativeGoogleServices) {
+                        localError = "La connexion Google nécessite google-services.json et l'empreinte SHA-1 dans Firebase. Connectez-vous par email ci-dessus pour le moment."
+                        return@OutlinedButton
+                    }
                     val webClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID
                     if (webClientId.isBlank()) {
-                        localError = "Renseignez ALON_GOOGLE_WEB_CLIENT_ID dans local.properties pour la connexion Google."
+                        localError = "Renseignez ALON_GOOGLE_WEB_CLIENT_ID pour activer la connexion Google."
                         return@OutlinedButton
                     }
                     scope.launch {

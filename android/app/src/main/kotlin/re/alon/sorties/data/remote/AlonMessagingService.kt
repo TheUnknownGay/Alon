@@ -50,7 +50,7 @@ object AlonNotificationChannels {
     }
 
     suspend fun syncCurrentFcmToken(uid: String) {
-        if (!FirebaseProvider.isConfigured || uid.isBlank()) return
+        if (!FirebaseProvider.hasNativeGoogleServices || uid.isBlank()) return
         runCatching {
             val token = FirebaseMessaging.getInstance().token.await()
             if (token.isNotBlank()) {

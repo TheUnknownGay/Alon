@@ -57,7 +57,7 @@ class AuthViewModel(
             authRepository.signInWithEmail(email, password)
                 .onSuccess { _uiState.update { it.copy(isBusy = false) } }
                 .onFailure { err ->
-                    _uiState.update { it.copy(isBusy = false, errorMessage = err.localizedMessage) }
+                    _uiState.update { it.copy(isBusy = false, errorMessage = readableAuthError(err)) }
                 }
         }
     }
@@ -85,7 +85,7 @@ class AuthViewModel(
                     }
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(isBusy = false, errorMessage = err.localizedMessage) }
+                    _uiState.update { it.copy(isBusy = false, errorMessage = readableAuthError(err)) }
                 }
         }
     }
@@ -118,7 +118,7 @@ class AuthViewModel(
                     }
                 }
                 .onFailure { err ->
-                    _uiState.update { it.copy(isBusy = false, errorMessage = err.localizedMessage) }
+                    _uiState.update { it.copy(isBusy = false, errorMessage = readableAuthError(err)) }
                 }
         }
     }
@@ -187,5 +187,24 @@ class AuthViewModel(
 
     fun signOut() {
         authRepository.signOut()
+    }
+
+    private fun readableAuthError(err: Throwable): String {
+        val raw = err.localizedMessage.orEmpty()
+        return when {
+            raw.contains("CONFIGURATION_NOT_FOUND", ignoreCase = true) ||
+                raw.contains("OPERATION_NOT_ALLOWED", ignoreCase = true) ->
+                "Activez « Adresse e-mail / Mot de passe » dans Firebase Console > Authentication > Sign-in method."
+            raw.contains("EMAIL_ALREADY_IN_USE", ignoreCase = true) ->
+                "Un compte existe déjà avec cette adresse email."
+            raw.contains("INVALID_LOGIN_CREDENTIALS", ignoreCase = true) ||
+                raw.contains("INVALID_CREDENTIAL", ignoreCase = true) ||
+                raw.contains("WRONG_PASSWORD", ignoreCase = true) ||
+                raw.contains("USER_NOT_FOUND", ignoreCase = true) ->
+                "Email ou mot de passe incorrect."
+            raw.contains("NETWORK", ignoreCase = true) ->
+                "Connexion Internet indisponible pour contacter Firebase."
+            else -> raw.ifBlank { "Erreur d'authentification." }
+        }
     }
 }

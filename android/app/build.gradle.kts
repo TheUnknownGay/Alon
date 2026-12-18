@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import java.util.Properties
 
 plugins {
@@ -7,7 +8,8 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-if (file("google-services.json").exists()) {
+val hasGoogleServicesJson = file("google-services.json").exists()
+if (hasGoogleServicesJson) {
     apply(plugin = "com.google.gms.google-services")
 }
 
@@ -16,6 +18,21 @@ val localProps = Properties().apply {
     if (file.exists()) {
         file.inputStream().use { load(it) }
     }
+}
+
+val firebaseAppletConfig: Map<String, Any?> = run {
+    val configFile = rootProject.file("../firebase-applet-config.json")
+    if (configFile.exists()) {
+        @Suppress("UNCHECKED_CAST")
+        (JsonSlurper().parse(configFile) as? Map<String, Any?>) ?: emptyMap()
+    } else {
+        emptyMap()
+    }
+}
+
+fun firebaseProp(key: String, defaultValue: String = ""): String {
+    return (firebaseAppletConfig[key] as? String ?: defaultValue)
+        .replace("\"", "\\\"")
 }
 
 fun propOrDefault(key: String, defaultValue: String = ""): String {
@@ -37,14 +54,44 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField(
+            "boolean",
+            "HAS_GOOGLE_SERVICES_JSON",
+            hasGoogleServicesJson.toString()
+        )
+        buildConfigField(
             "String",
             "FIRESTORE_DATABASE_ID",
-            "\"${propOrDefault("ALON_FIRESTORE_DATABASE_ID", "ai-studio-3c8d5b26-9dbb-4ef5-ba1d-c7d3c4a0054c")}\""
+            "\"${propOrDefault("ALON_FIRESTORE_DATABASE_ID", firebaseProp("firestoreDatabaseId", "ai-studio-3c8d5b26-9dbb-4ef5-ba1d-c7d3c4a0054c"))}\""
         )
         buildConfigField(
             "String",
             "GOOGLE_WEB_CLIENT_ID",
-            "\"${propOrDefault("ALON_GOOGLE_WEB_CLIENT_ID", "")}\""
+            "\"${propOrDefault("ALON_GOOGLE_WEB_CLIENT_ID", firebaseProp("oAuthClientId", ""))}\""
+        )
+        buildConfigField(
+            "String",
+            "FIREBASE_PROJECT_ID",
+            "\"${firebaseProp("projectId")}\""
+        )
+        buildConfigField(
+            "String",
+            "FIREBASE_APP_ID",
+            "\"${firebaseProp("appId")}\""
+        )
+        buildConfigField(
+            "String",
+            "FIREBASE_API_KEY",
+            "\"${firebaseProp("apiKey")}\""
+        )
+        buildConfigField(
+            "String",
+            "FIREBASE_STORAGE_BUCKET",
+            "\"${firebaseProp("storageBucket")}\""
+        )
+        buildConfigField(
+            "String",
+            "FIREBASE_MESSAGING_SENDER_ID",
+            "\"${firebaseProp("messagingSenderId")}\""
         )
     }
 
