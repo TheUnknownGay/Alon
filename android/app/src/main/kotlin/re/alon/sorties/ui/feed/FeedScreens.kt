@@ -474,7 +474,7 @@ fun StoryViewerDialog(
     onReact: (StoryItem, String) -> Unit,
     onDeleteStory: (String) -> Unit,
     onOpenProfile: (String) -> Unit,
-    onReportStory: (String, String, String) -> Unit
+    onReportStory: (String, String, String, String) -> Unit
 ) {
     var index by remember(group.authorId) { mutableIntStateOf(0) }
     val stories = group.stories

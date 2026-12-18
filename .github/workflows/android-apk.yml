@@ -62,14 +62,14 @@ jobs:
         env:
           ALON_FIRESTORE_DATABASE_ID: ${{ vars.ALON_FIRESTORE_DATABASE_ID || 'ai-studio-3c8d5b26-9dbb-4ef5-ba1d-c7d3c4a0054c' }}
           ALON_GOOGLE_WEB_CLIENT_ID: ${{ secrets.ALON_GOOGLE_WEB_CLIENT_ID || '167317717862-f7epe70sbt8fu9nq800ora4gvvdv72rd.apps.googleusercontent.com' }}
-        run: gradle testDebugUnitTest --no-daemon --stacktrace
+        run: gradle testDebugUnitTest --no-daemon --console=plain
 
       - name: Compiler l'APK Android (Debug)
         working-directory: android
         env:
           ALON_FIRESTORE_DATABASE_ID: ${{ vars.ALON_FIRESTORE_DATABASE_ID || 'ai-studio-3c8d5b26-9dbb-4ef5-ba1d-c7d3c4a0054c' }}
           ALON_GOOGLE_WEB_CLIENT_ID: ${{ secrets.ALON_GOOGLE_WEB_CLIENT_ID || '167317717862-f7epe70sbt8fu9nq800ora4gvvdv72rd.apps.googleusercontent.com' }}
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: gradle assembleDebug --no-daemon --console=plain
 
       - name: Publier l'APK en artefact GitHub
         uses: actions/upload-artifact@v4
