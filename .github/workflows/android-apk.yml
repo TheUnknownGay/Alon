@@ -36,10 +36,10 @@ jobs:
             yes | sdkmanager --licenses > /dev/null 2>&1 || true
           fi
 
-      - name: Configurer Gradle 8.11.1
+      - name: Configurer Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.11.1'
+          gradle-version: '8.9'
 
       - name: Injecter google-services.json depuis les secrets GitHub (optionnel)
         env:
@@ -52,7 +52,17 @@ jobs:
             else
               printf '%s' "$GOOGLE_SERVICES_B64" | tr -d '[:space:]' | base64 --decode > android/app/google-services.json
             fi
-            echo "google-services.json injecté pour la compilation."
+            if ! python3 -c '
+          import json, sys
+          data = json.load(open("android/app/google-services.json"))
+          pkgs = [c.get("client_info", {}).get("android_client_info", {}).get("package_name") for c in data.get("client", [])]
+          assert "re.alon.sorties" in pkgs, f"package re.alon.sorties absent dans google-services.json: {pkgs}"
+          ' ; then
+              echo "::error::Le secret GOOGLE_SERVICES_JSON_BASE64 est invalide ou ne contient pas le package re.alon.sorties."
+              rm -f android/app/google-services.json
+              exit 1
+            fi
+            echo "google-services.json injecté et validé pour la compilation."
           else
             echo "Secret GOOGLE_SERVICES_JSON_BASE64 absent : compilation avec configuration Firebase différée."
           fi
@@ -62,14 +72,30 @@ jobs:
         env:
           ALON_FIRESTORE_DATABASE_ID: ${{ vars.ALON_FIRESTORE_DATABASE_ID || 'ai-studio-3c8d5b26-9dbb-4ef5-ba1d-c7d3c4a0054c' }}
           ALON_GOOGLE_WEB_CLIENT_ID: ${{ secrets.ALON_GOOGLE_WEB_CLIENT_ID || '167317717862-f7epe70sbt8fu9nq800ora4gvvdv72rd.apps.googleusercontent.com' }}
-        run: gradle testDebugUnitTest --no-daemon --console=plain
+        run: |
+          set -o pipefail
+          if ! gradle testDebugUnitTest --no-daemon --console=plain --stacktrace 2>&1 | tee unit-test.log; then
+            echo ""
+            echo "=== DIAGNOSTIC ERREUR GRADLE ==="
+            grep -nE "FAILURE:|What went wrong:|e: file://|ERROR:|FAILED|Exception|Unresolved reference" unit-test.log | tail -n 60 || tail -n 60 unit-test.log
+            echo "=== FIN DIAGNOSTIC ==="
+            exit 1
+          fi
 
       - name: Compiler l'APK Android (Debug)
         working-directory: android
         env:
           ALON_FIRESTORE_DATABASE_ID: ${{ vars.ALON_FIRESTORE_DATABASE_ID || 'ai-studio-3c8d5b26-9dbb-4ef5-ba1d-c7d3c4a0054c' }}
           ALON_GOOGLE_WEB_CLIENT_ID: ${{ secrets.ALON_GOOGLE_WEB_CLIENT_ID || '167317717862-f7epe70sbt8fu9nq800ora4gvvdv72rd.apps.googleusercontent.com' }}
-        run: gradle assembleDebug --no-daemon --console=plain
+        run: |
+          set -o pipefail
+          if ! gradle assembleDebug --no-daemon --console=plain --stacktrace 2>&1 | tee assemble-debug.log; then
+            echo ""
+            echo "=== DIAGNOSTIC ERREUR GRADLE ==="
+            grep -nE "FAILURE:|What went wrong:|e: file://|ERROR:|FAILED|Exception|Unresolved reference" assemble-debug.log | tail -n 60 || tail -n 60 assemble-debug.log
+            echo "=== FIN DIAGNOSTIC ==="
+            exit 1
+          fi
 
       - name: Publier l'APK en artefact GitHub
         uses: actions/upload-artifact@v4
@@ -78,10 +104,13 @@ jobs:
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - name: Publier les rapports de tests
+      - name: Publier les rapports de tests et logs Gradle
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: unit-test-reports
-          path: android/app/build/reports/tests/testDebugUnitTest/
+          path: |
+            android/app/build/reports/tests/testDebugUnitTest/
+            android/unit-test.log
+            android/assemble-debug.log
           if-no-files-found: ignore

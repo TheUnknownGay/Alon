@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface ActivityCacheDao {
     @Query("SELECT * FROM cached_activities ORDER BY startTimeEpochMs ASC LIMIT :limit")
-    fun observeActivities(limit: Int = 50): Flow<List<CachedActivityEntity>>
+    fun observeActivities(limit: Int): Flow<List<CachedActivityEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(items: List<CachedActivityEntity>)
@@ -33,7 +33,7 @@ interface MessagingCacheDao {
         "SELECT * FROM cached_messages WHERE conversationId = :conversationId " +
             "ORDER BY createdAtEpochMs DESC LIMIT :limit"
     )
-    fun observeMessages(conversationId: String, limit: Int = 50): Flow<List<CachedMessageEntity>>
+    fun observeMessages(conversationId: String, limit: Int): Flow<List<CachedMessageEntity>>
 
     @Query("SELECT * FROM cached_messages WHERE id = :messageId LIMIT 1")
     suspend fun getMessageById(messageId: String): CachedMessageEntity?
@@ -58,8 +58,8 @@ interface MessagingCacheDao {
         messageId: String,
         syncState: String,
         status: String,
-        mediaUrl: String = "",
-        mediaStoragePath: String = ""
+        mediaUrl: String,
+        mediaStoragePath: String
     )
 }
 
@@ -86,7 +86,7 @@ interface MediaCacheDao {
     @Query(
         "SELECT * FROM cached_media WHERE isPinned = 0 ORDER BY lastAccessedAtEpochMs ASC LIMIT :limit"
     )
-    suspend fun getLeastRecentlyUsedUnpinned(limit: Int = 25): List<CachedMediaEntity>
+    suspend fun getLeastRecentlyUsedUnpinned(limit: Int): List<CachedMediaEntity>
 
     @Query("SELECT * FROM cached_media")
     suspend fun getAllMedia(): List<CachedMediaEntity>

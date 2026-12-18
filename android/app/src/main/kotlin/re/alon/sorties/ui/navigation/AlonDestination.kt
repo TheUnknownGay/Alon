@@ -1,11 +1,11 @@
 package re.alon.sorties.ui.navigation
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.AddCircle
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Explore
@@ -21,9 +21,9 @@ enum class MainTab(
 ) {
     ACCUEIL("tab_accueil", "Accueil", Icons.Rounded.Home, Icons.Outlined.Home),
     EXPLORER("tab_explorer", "Explorer", Icons.Rounded.Explore, Icons.Outlined.Explore),
-    CREER("tab_creer", "Créer", Icons.Rounded.AddCircle, Icons.Outlined.AddCircleOutline),
+    CREER("tab_creer", "Créer", Icons.Rounded.AddCircle, Icons.Outlined.AddCircle),
     MESSAGES("tab_messages", "Messages", Icons.Rounded.ChatBubble, Icons.Outlined.ChatBubbleOutline),
-    PROFIL("tab_profil", "Profil", Icons.Rounded.Person, Icons.Outlined.PersonOutline)
+    PROFIL("tab_profil", "Profil", Icons.Rounded.Person, Icons.Outlined.Person)
 }
 
 object AlonRoutes {

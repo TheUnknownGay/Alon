@@ -27,7 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.NotificationsOff
@@ -676,7 +676,7 @@ private fun MessageBubble(
                         }
                         if (isMine) {
                             IconButton(onClick = onDelete, modifier = Modifier.size(24.dp)) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Supprimer")
+                                Icon(Icons.Rounded.Delete, contentDescription = "Supprimer")
                             }
                         }
                         Text(

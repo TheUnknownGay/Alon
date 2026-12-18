@@ -24,7 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -390,7 +390,7 @@ private fun StarRatingSelector(
                     modifier = Modifier.size(34.dp)
                 ) {
                     Icon(
-                        imageVector = if (star <= value) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                        imageVector = if (star <= value) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                         contentDescription = "$star étoile(s)",
                         tint = if (star <= value) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                     )

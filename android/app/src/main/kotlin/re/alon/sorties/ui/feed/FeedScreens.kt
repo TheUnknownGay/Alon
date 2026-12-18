@@ -32,13 +32,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Flag
@@ -351,7 +351,7 @@ fun PostCard(
                 if (post.authorId == currentUid) {
                     IconButton(onClick = onDeletePost) {
                         Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
+                            imageVector = Icons.Rounded.Delete,
                             contentDescription = "Supprimer le souvenir",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -439,7 +439,7 @@ fun PostCard(
                 }
                 TextButton(onClick = onOpenComments) {
                     Icon(
-                        imageVector = Icons.Rounded.ChatBubbleOutline,
+                        imageVector = Icons.Outlined.ChatBubbleOutline,
                         contentDescription = "Commentaires",
                         modifier = Modifier.size(20.dp)
                     )
@@ -479,7 +479,7 @@ fun StoryViewerDialog(
     var index by remember(group.authorId) { mutableIntStateOf(0) }
     val stories = group.stories
     if (stories.isEmpty()) {
-        onDismiss()
+        LaunchedEffect(Unit) { onDismiss() }
         return
     }
     val safeIndex = index.coerceIn(0, stories.lastIndex)
@@ -584,7 +584,7 @@ fun StoryViewerDialog(
                                 }
                             ) {
                                 Icon(
-                                    Icons.Rounded.DeleteOutline,
+                                    Icons.Rounded.Delete,
                                     contentDescription = "Supprimer cette story",
                                     tint = Color.White
                                 )
@@ -1215,7 +1215,7 @@ fun CommentsDialog(
                                             modifier = Modifier.size(28.dp)
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Rounded.DeleteOutline,
+                                                imageVector = Icons.Rounded.Delete,
                                                 contentDescription = "Supprimer le commentaire",
                                                 modifier = Modifier.size(16.dp)
                                             )

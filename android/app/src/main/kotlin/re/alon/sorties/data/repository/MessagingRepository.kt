@@ -406,7 +406,9 @@ class MessagingRepository(
             messagingCacheDao.updateSyncState(
                 messageId = messageId,
                 syncState = SyncState.SYNCED.name,
-                status = MessageStatus.SENT.firestoreValue
+                status = MessageStatus.SENT.firestoreValue,
+                mediaUrl = "",
+                mediaStoragePath = ""
             )
         } else {
             OfflineSyncWorker.scheduleWhenConnected(appContext)
